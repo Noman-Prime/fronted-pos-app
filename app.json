@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Usama Lahori POS",
+    "slug": "usama-lahori-mobile",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.usamalahori.pos.mobile",
+      "versionCode": 1,
+      "permissions": ["INTERNET"],
+      "adaptiveIcon": {
+        "backgroundColor": "#4a0e12",
+        "foregroundImage": "./assets/icon.png"
+      }
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Usama Lahori POS to select menu and profile photos."
+        }
+      ]
+    ],
+    "icon": "./assets/icon.png"
+  }
+}

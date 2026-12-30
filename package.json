@@ -1,0 +1,23 @@
+{
+  "name": "usama-lahori-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "test": "node --test",
+    "check": "expo export --platform android --output-dir .expo-export"
+  },
+  "dependencies": {
+    "expo": "~54.0.38",
+    "react": "19.1.0",
+    "react-native": "0.81.5",
+    "@expo/vector-icons": "^15.0.3",
+    "expo-secure-store": "~15.0.8",
+    "expo-print": "~15.0.8",
+    "expo-sharing": "~14.0.8",
+    "expo-image-picker": "~17.0.10",
+    "react-native-safe-area-context": "~5.6.0"
+  }
+}
