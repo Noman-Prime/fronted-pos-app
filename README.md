@@ -52,6 +52,7 @@ Card / Bank transfer / Wallet are records for payment collected outside the app,
 
 ```powershell
 npm test
+npm run test:ui
 npx expo install --check
 npm run check
 ```
