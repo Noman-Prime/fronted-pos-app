@@ -25,10 +25,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Verify Android SDK and install Expo SDK 54 platform
-        run: |
-          sdkmanager --version
-          sdkmanager 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
       - name: Install dependencies and run automated tests
         run: |
           npm ci
