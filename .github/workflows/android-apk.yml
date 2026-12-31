@@ -1,0 +1,107 @@
+name: Build and test Android APK
+
+on:
+  push:
+    branches: [android-apk-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install dependencies and run automated tests
+        run: |
+          npm ci
+          npm test
+          npm run test:ui
+          npx expo install --check
+          npm run check
+      - name: Generate native Android project
+        run: npx expo prebuild --platform android --no-install
+      - name: Assemble standalone release APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64
+      - name: Verify package and APK signature
+        shell: bash
+        run: |
+          mkdir -p dist-apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist-apk/Usama-Lahori-POS-1.0.0-android.apk
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          "$APKSIGNER" verify --verbose --print-certs dist-apk/Usama-Lahori-POS-1.0.0-android.apk
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)"
+          "$AAPT" dump badging dist-apk/Usama-Lahori-POS-1.0.0-android.apk | tee /tmp/apk-info.txt
+          grep -F "package: name='com.usamalahori.pos.mobile'" /tmp/apk-info.txt
+          (cd dist-apk && sha256sum *.apk > SHA256SUMS.txt)
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install APK and verify cold launch on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install dist-apk/Usama-Lahori-POS-1.0.0-android.apk
+            adb logcat -c
+            adb shell am start -W -n com.usamalahori.pos.mobile/.MainActivity
+            sleep 20
+            adb shell pidof com.usamalahori.pos.mobile
+            adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -F com.usamalahori.pos.mobile
+            adb shell uiautomator dump /sdcard/window.xml
+            adb pull /sdcard/window.xml /tmp/window.xml
+            grep -qi 'Sign in' /tmp/window.xml
+            adb logcat -d -s AndroidRuntime:E > /tmp/android-runtime.txt
+            if grep -q 'FATAL EXCEPTION' /tmp/android-runtime.txt; then cat /tmp/android-runtime.txt; exit 1; fi
+      - name: Upload validated APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: usama-lahori-pos-android
+          path: dist-apk/
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: usama-lahori-pos-android
+          path: dist-apk
+      - name: Publish downloadable test APK as a GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          TAG="android-preview-${GITHUB_SHA:0:8}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist-apk/* --clobber
+          else
+            gh release create "$TAG" dist-apk/* --target "$GITHUB_SHA" --prerelease --title "Usama Lahori POS Android preview" --notes "Standalone Android APK for device testing (ARM64 and x86_64), signed by the generated preview/debug key. Domain/UI tests, Expo dependency check, bundle export, APK signature and emulator cold launch passed. Live business transactions, payment gateway integration, hardware printing and production signing are not certified by this preview."
+          fi
